@@ -2,25 +2,54 @@
 -- Event-driven: bluetoothctl monitor stream triggers refreshes; slow fallback
 -- poll only as a safety net if the stream dies.
 
-local QUERY = "bluetoothctl show | grep -m1 'Powered:'; echo ===; bluetoothctl devices Connected"
+-- Adapter power + one line per known device: DEV|mac|connected|battery|name.
+local QUERY = [[
+bluetoothctl show | grep -m1 'Powered:'
+echo ===
+for mac in $(bluetoothctl devices 2>/dev/null | awk '{print $2}'); do
+  info=$(bluetoothctl info "$mac" 2>/dev/null)
+  name=$(printf '%s\n' "$info" | sed -n 's/^[[:space:]]*Name: //p' | head -1)
+  conn=0; printf '%s\n' "$info" | grep -q 'Connected: yes' && conn=1
+  batt=$(printf '%s\n' "$info" | sed -n 's/.*Battery Percentage:.*(\([0-9]\{1,3\}\)).*/\1/p' | head -1)
+  printf 'DEV|%s|%s|%s|%s\n' "$mac" "$conn" "$batt" "$name"
+done
+]]
 -- tail -f keeps stdin open; bluetoothctl -m quits on stdin EOF.
 local MONITOR = "tail -f /dev/null | bluetoothctl -m"
 
 local function parse(stdout)
     local powered = stdout:find("Powered:%s*yes") ~= nil
-    local names = {}
-    local devices = stdout:match("===\n(.*)$") or ""
-    for line in devices:gmatch("[^\n]+") do
-        local name = line:match("^Device%s+%S+%s+(.+)$")
-        if name then
-            table.insert(names, name)
+    local devices = {}
+    for line in stdout:gmatch("[^\n]+") do
+        local mac, conn, batt, name = line:match("^DEV|([^|]*)|([^|]*)|([^|]*)|(.*)$")
+        if mac then
+            table.insert(devices, {
+                mac = mac,
+                connected = conn == "1",
+                battery = tonumber(batt),
+                name = (name ~= "" and name) or mac,
+            })
         end
     end
-    return powered, names
+    return powered, devices
 end
 
-local function render(powered, names)
+local function connectedNames(devices)
+    local names = {}
+    for _, d in ipairs(devices) do
+        if d.connected then
+            names[#names + 1] = d.name
+        end
+    end
+    return names
+end
+
+local function render(powered, devices)
+    local names = connectedNames(devices)
     local count = #names
+
+    -- Share full device list with the manager panel (separate runtime).
+    noctalia.state.set("bt", { powered = powered, devices = devices })
 
     if not powered and noctalia.getConfig("hide_when_off") then
         barWidget.setVisible(false)
@@ -83,9 +112,9 @@ local function refresh()
         if r.exitCode ~= 0 then
             barWidget.setVisible(false)
         else
-            local powered, names = parse(r.stdout)
-            notifyDiff(names)
-            render(powered, names)
+            local powered, devices = parse(r.stdout)
+            notifyDiff(connectedNames(devices))
+            render(powered, devices)
         end
         if not settled and (r.exitCode == 0 or os.time() >= warmDeadline) then
             settled = true
@@ -113,9 +142,28 @@ function onConfigChanged()
     refresh()
 end
 
+-- Panel sends connect/disconnect/power commands here.
+noctalia.state.watch("btcmd", function(c)
+    if not c or not c.action then
+        return
+    end
+    local cmd
+    if c.action == "power" then
+        cmd = "bluetoothctl power " .. (c.value and "on" or "off")
+    elseif c.action == "connect" and c.mac then
+        cmd = "bluetoothctl connect " .. c.mac
+    elseif c.action == "disconnect" and c.mac then
+        cmd = "bluetoothctl disconnect " .. c.mac
+    end
+    if cmd then
+        noctalia.runAsync(cmd, function()
+            refresh()
+        end)
+    end
+end)
+
 function onClick()
-    -- Same target as the built-in widget: control center, bluetooth section.
-    noctalia.runAsync("noctalia msg panel-toggle control-center bluetooth")
+    noctalia.togglePanel("mcs/bluetooth-count:manager")
 end
 
 function onRightClick()

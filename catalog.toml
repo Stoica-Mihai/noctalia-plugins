@@ -1,12 +1,12 @@
 [[plugin]]
 id = "mcs/bluetooth-count"
 name = "Bluetooth Count"
-version = "0.3.1"
+version = "0.4.0"
 author = "MCS"
-description = "Bluetooth glyph with an always-visible connected-device count"
+description = "Bluetooth connected-device count + click for a connect/disconnect manager panel"
 license = "MIT"
 min_noctalia = "5.0.0"
-plugin_api = 3
+plugin_api = 9
 tags = ["bluetooth", "indicator"]
 icon = "bluetooth-connected"
 
