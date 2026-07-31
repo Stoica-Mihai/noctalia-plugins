@@ -1,7 +1,7 @@
 [[plugin]]
 id = "mcs/bluetooth-count"
 name = "Bluetooth Count"
-version = "0.4.1"
+version = "0.4.2"
 author = "MCS"
 description = "Bluetooth connected-device count + click for a connect/disconnect manager panel"
 license = "MIT"
