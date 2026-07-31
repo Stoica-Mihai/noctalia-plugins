@@ -3,7 +3,9 @@
 -- poll only as a safety net if the stream dies.
 
 -- Adapter power + one line per known device: DEV|mac|connected|battery|name.
-local QUERY = [[
+-- Level-bracket long string: the sed's [[:space:]] contains ]] which would
+-- otherwise close a plain [[ ]] string early.
+local QUERY = [==[
 bluetoothctl show | grep -m1 'Powered:'
 echo ===
 for mac in $(bluetoothctl devices 2>/dev/null | awk '{print $2}'); do
@@ -13,7 +15,7 @@ for mac in $(bluetoothctl devices 2>/dev/null | awk '{print $2}'); do
   batt=$(printf '%s\n' "$info" | sed -n 's/.*Battery Percentage:.*(\([0-9]\{1,3\}\)).*/\1/p' | head -1)
   printf 'DEV|%s|%s|%s|%s\n' "$mac" "$conn" "$batt" "$name"
 done
-]]
+]==]
 -- tail -f keeps stdin open; bluetoothctl -m quits on stdin EOF.
 local MONITOR = "tail -f /dev/null | bluetoothctl -m"
 
