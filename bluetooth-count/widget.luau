@@ -146,6 +146,7 @@ end
 
 -- Panel sends connect/disconnect/power commands here.
 noctalia.state.watch("btcmd", function(c)
+    noctalia.log("btcmd watch fired: " .. tostring(c and c.action))
     if not c or not c.action then
         return
     end

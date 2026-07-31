@@ -8,6 +8,7 @@ local bt = nil
 -- Closure per row so the click carries that device's mac + action.
 local function cmd(action, mac, value)
     return function()
+        noctalia.log("btpanel click: " .. tostring(action) .. " " .. tostring(mac))
         noctalia.state.set("btcmd", { action = action, mac = mac, value = value, seq = os.clock() })
     end
 end
