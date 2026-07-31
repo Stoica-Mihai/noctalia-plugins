@@ -1,14 +1,23 @@
 -- Device list panel for the battery monitor. Pure UI: the widget entry gathers
--- devices and publishes them via noctalia.state ("devices"); this panel just
--- renders one row per device — no scrolling to cycle.
+-- devices and publishes them via noctalia.state ("devices" + "chosenId"); this
+-- panel renders one row per device, highlights the one shown in the bar, and
+-- lets you click a row to make it the shown/tooltip device.
 
 local devices = nil
+local chosenId = nil
 
 local function batteryGlyph(percent, charging)
     if charging then
         return "battery-charging"
     end
     return "battery-" .. math.clamp(math.floor(percent / 25 + 0.5), 0, 4)
+end
+
+-- Closure per row so the click carries that row's device id back to the widget.
+local function pick(id)
+    return function()
+        noctalia.state.set("select", { id = id, seq = os.clock() })
+    end
 end
 
 local function render()
@@ -20,7 +29,17 @@ local function render()
         kids[#kids + 1] = ui.label({ text = "No devices reporting battery", color = "tertiary" })
     else
         for _, d in ipairs(devices) do
-            kids[#kids + 1] = ui.row({ key = d.id, gap = 8, align = "center" }, {
+            local selected = (d.id == chosenId)
+            kids[#kids + 1] = ui.row({
+                key = d.id,
+                gap = 8,
+                align = "center",
+                paddingH = 6,
+                paddingV = 4,
+                radius = 6,
+                fill = selected and "surface_variant" or nil,
+                onClick = pick(d.id),
+            }, {
                 ui.glyph({ name = batteryGlyph(d.percent, d.charging), size = 18 }),
                 ui.label({ text = d.name, flexGrow = 1, maxLines = 1 }),
                 ui.progress({ progress = math.clamp(d.percent / 100, 0, 1), width = 60 }),
@@ -28,7 +47,7 @@ local function render()
             })
         end
     end
-    panel.render(ui.column({ gap = 8, padding = 8 }, kids))
+    panel.render(ui.column({ gap = 4, padding = 8 }, kids))
 end
 
 noctalia.state.watch("devices", function(d)
@@ -36,8 +55,14 @@ noctalia.state.watch("devices", function(d)
     render()
 end)
 
+noctalia.state.watch("chosenId", function(c)
+    chosenId = c
+    render()
+end)
+
 function onOpen()
     devices = noctalia.state.get("devices")
+    chosenId = noctalia.state.get("chosenId")
     render()
 end
 

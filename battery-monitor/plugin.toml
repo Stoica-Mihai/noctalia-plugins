@@ -1,11 +1,11 @@
 id = "mcs/battery-monitor"
 name = "Battery Monitor"
-version = "0.5.0"
+version = "0.6.0"
 author = "MCS"
 description = "Peripheral battery monitor: upower devices + Keychron mouse over raw HID"
 license = "MIT"
 min_noctalia = "5.0.0"
-plugin_api = 3
+plugin_api = 9
 tags = ["hardware", "battery", "mouse", "controller", "bluetooth"]
 icon = "battery-3"
 

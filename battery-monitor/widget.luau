@@ -94,29 +94,59 @@ end
 
 -- ── display ──
 local lastDevices = {}
-local selected = 1
+-- Which device the bar shows: an explicit device id, or nil = auto (lowest %).
+local selectedId = nil
+
+-- Device shown in the bar: the explicit pick if still present, else the lowest.
+local function resolveChosen()
+    if #lastDevices == 0 then
+        return nil
+    end
+    if selectedId then
+        for _, d in ipairs(lastDevices) do
+            if d.id == selectedId then
+                return d
+            end
+        end
+    end
+    return lastDevices[1] -- sorted ascending, so [1] is the lowest
+end
+
+-- Share device list + the resolved chosen id with the panel (separate runtime).
+local function publish()
+    noctalia.state.set("devices", lastDevices)
+    local c = resolveChosen()
+    noctalia.state.set("chosenId", c and c.id or "")
+end
 
 local function render()
-    local devices = lastDevices
-    if #devices == 0 then
+    if #lastDevices == 0 then
         barWidget.setVisible(false)
         return
     end
     barWidget.setVisible(true)
-    if selected > #devices then selected = 1 end
-    local d = devices[selected]
+    local d = resolveChosen()
 
     barWidget.setGlyph(batteryGlyph(d.percent, d.charging))
     barWidget.setText(noctalia.getConfig("show_percent") and (d.percent .. "%") or "")
 
     local rows = {}
-    for _, dev in ipairs(devices) do
-        local marker = (dev == d) and "▸ " or "  "
+    for _, dev in ipairs(lastDevices) do
+        local marker = (dev.id == d.id) and "▸ " or "  "
         local val = dev.percent .. "%" .. (dev.charging and " +" or "")
         table.insert(rows, { key = marker .. dev.name, value = val })
     end
     barWidget.setTooltip(rows)
 end
+
+-- Panel sends the picked device id here.
+noctalia.state.watch("select", function(s)
+    if s and s.id then
+        selectedId = s.id
+        render()
+        publish()
+    end
+end)
 
 -- At shell launch upower/services may not be ready yet, so the first poll can
 -- come back empty. Poll fast until the first device appears (or a short warm-up
@@ -133,8 +163,7 @@ local function poll()
         lastDevices = parse(r.stdout or "")
         checkLow(lastDevices)
         render()
-        -- Publish for the device panel (separate runtime, same plugin state).
-        noctalia.state.set("devices", lastDevices)
+        publish()
         if not settled and (#lastDevices > 0 or os.time() >= warmDeadline) then
             settled = true
             noctalia.setUpdateInterval(realInterval())
@@ -174,9 +203,19 @@ end
 -- Scroll over the widget to cycle which device is shown.
 function onScroll(_axis, steps)
     if #lastDevices == 0 then return end
+    local chosen = resolveChosen()
+    local cur = 1
+    for i, d in ipairs(lastDevices) do
+        if d.id == chosen.id then
+            cur = i
+            break
+        end
+    end
     local dir = steps > 0 and 1 or -1
-    selected = ((selected - 1 + dir) % #lastDevices) + 1
+    local nextIdx = ((cur - 1 + dir) % #lastDevices) + 1
+    selectedId = lastDevices[nextIdx].id
     render()
+    publish()
 end
 
 poll()
