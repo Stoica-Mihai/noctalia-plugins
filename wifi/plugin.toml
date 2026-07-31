@@ -1,17 +1,24 @@
 id = "mcs/wifi"
 name = "WiFi"
-version = "0.1.1"
+version = "0.2.0"
 author = "MCS"
-description = "WiFi-only indicator: signal glyph, SSID, connect/disconnect notifications"
+description = "WiFi indicator + click for a network manager panel (scan, connect, radio toggle)"
 license = "MIT"
 min_noctalia = "5.0.0"
-plugin_api = 3
+plugin_api = 9
 tags = ["wifi", "network", "indicator"]
 icon = "wifi"
 
 [[widget]]
 id = "wifi"
 entry = "widget.luau"
+
+[[panel]]
+id = "networks"
+entry = "panel.luau"
+width = 300
+placement = "floating"
+open_near_click = true
 
 [[widget.setting]]
 key = "show_ssid"
