@@ -4,12 +4,6 @@
       "label": "Show percentage",
       "description": "Show the phone battery percentage next to the glyph"
     },
-    "click_action": {
-      "label": "Left click action",
-      "description": "What left-clicking the widget does",
-      "ring": "Ring the phone",
-      "files": "Open phone files"
-    },
     "notify_low": {
       "label": "Low battery notification",
       "description": "Notify when the phone battery drops below the threshold"

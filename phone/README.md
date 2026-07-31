@@ -28,14 +28,15 @@ poll is the fallback.
 - **Hide when phone absent** — hide the widget when no phone is reachable
   (default on).
 
-## Left click action
+## Control panel
 
-The **Left click action** setting picks what clicking the widget does:
+Left-click the widget to open a control panel with the phone's battery and
+three actions:
 
-- **Open phone files** (default) — mounts the phone's storage (SFTP, read-write)
-  and opens it in a file manager. Drag files out to pull, drag files in to push —
-  both directions in one window.
-- **Ring the phone** — makes the phone ring so you can find it.
+- **Ring phone** — makes the phone ring so you can find it.
+- **Open files** — mounts the phone's storage (SFTP, read-write) and opens it in
+  a file manager. Drag files out to pull, drag files in to push.
+- **Send file** — pick files with `zenity` and share them to the phone.
 
 The files action needs `sshfs` (the SFTP mount backend) and, on the phone, the
 KDE Connect **"Filesystem expose"** plugin enabled with storage permission

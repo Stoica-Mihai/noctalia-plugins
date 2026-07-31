@@ -24,7 +24,6 @@ if [ -n "$id" ] && [ -n "$ip" ]; then
 fi
 ]]
 
-local phoneId = nil
 local lowNotified = false
 
 local function checkLow(charge, charging)
@@ -40,7 +39,7 @@ end
 
 local function render(data)
     if not data or not data.id then
-        phoneId = nil
+        noctalia.state.set("phone", { connected = false })
         if noctalia.getConfig("hide_when_absent") then
             barWidget.setVisible(false)
         else
@@ -52,20 +51,28 @@ local function render(data)
         return
     end
 
-    phoneId = data.id
+    local charge = type(data.charge) == "number" and data.charge or nil
+    -- Share with the control panel (separate runtime).
+    noctalia.state.set("phone", {
+        connected = true,
+        name = data.name,
+        charge = charge,
+        charging = data.charging == true,
+    })
+
     barWidget.setVisible(true)
     barWidget.setGlyph("device-mobile")
 
-    if type(data.charge) ~= "number" then
+    if not charge then
         barWidget.setText("")
         barWidget.setTooltip(data.name .. " (no battery data)")
         return
     end
 
-    checkLow(data.charge, data.charging == true)
-    barWidget.setText(noctalia.getConfig("show_percent") and (data.charge .. "%") or "")
+    checkLow(charge, data.charging == true)
+    barWidget.setText(noctalia.getConfig("show_percent") and (charge .. "%") or "")
     barWidget.setTooltip({
-        { key = data.name, value = data.charge .. "%" .. (data.charging and " +" or "") },
+        { key = data.name, value = charge .. "%" .. (data.charging and " +" or "") },
     })
 end
 
@@ -115,6 +122,59 @@ noctalia.runStream(
     end
 )
 
+-- ── action commands (triggered from the control panel via state) ──
+
+-- Discover the device in-shell (no dependency on cached id).
+local ID = "id=$(kdeconnect-cli -a --id-name-only 2>/dev/null | head -1 | cut -d' ' -f1); [ -z \"$id\" ] && exit 0"
+
+local function ringCmd()
+    return ID .. "; kdeconnect-cli --ring -d \"$id\""
+end
+
+-- Mount phone storage and open it in a file manager; detached via setsid so it
+-- survives past the async call.
+local function filesCmd()
+    local sub = noctalia.getConfig("storage_subpath") or "storage/emulated/0"
+    return table.concat({
+        ID,
+        "kdeconnect-cli --mount -d \"$id\"",
+        "mp=$(kdeconnect-cli --get-mount-point -d \"$id\" 2>/dev/null)",
+        "store=\"$mp/" .. sub .. "\"",
+        "for i in $(seq 1 30); do ls \"$store\" >/dev/null 2>&1 && break; sleep 0.5; done",
+        "for fm in nautilus dolphin thunar nemo pcmanfm caja; do "
+            .. "command -v \"$fm\" >/dev/null 2>&1 && exec setsid -f \"$fm\" \"$store\"; done",
+        "exec setsid -f xdg-open \"$store\"",
+    }, "; ")
+end
+
+-- Pick files with zenity and send them to the phone.
+local function sendCmd()
+    return table.concat({
+        ID,
+        "sel=$(zenity --file-selection --multiple --separator='\\n' --title='Send to phone' 2>/dev/null) || exit 0",
+        "printf '%s\\n' \"$sel\" | while IFS= read -r f; do "
+            .. "[ -n \"$f\" ] && kdeconnect-cli --share \"$f\" -d \"$id\"; done",
+    }, "; ")
+end
+
+-- Panel sends action commands here.
+noctalia.state.watch("phonecmd", function(c)
+    if not c or not c.action then
+        return
+    end
+    if noctalia.state.get("phonecmd_handled") == c.seq then
+        return
+    end
+    noctalia.state.set("phonecmd_handled", c.seq)
+    if c.action == "ring" then
+        noctalia.runAsync(ringCmd())
+    elseif c.action == "files" then
+        noctalia.runAsync(filesCmd())
+    elseif c.action == "send" then
+        noctalia.runAsync(sendCmd())
+    end
+end)
+
 -- Fast warm-up until the first poll finds the phone (see poll()).
 noctalia.setUpdateInterval(3000)
 
@@ -126,32 +186,8 @@ function onConfigChanged()
     poll()
 end
 
--- Left click does either action, per the click_action setting.
 function onClick()
-    local action = noctalia.getConfig("click_action") or "files"
-    if action == "ring" then
-        if phoneId then
-            noctalia.runAsync("kdeconnect-cli --ring -d " .. phoneId)
-        end
-        return
-    end
-    if action == "files" then
-        -- Discover in-shell (no dependency on cached id), mount, open a file
-        -- manager at the phone's storage; detached via setsid so it survives.
-        local sub = noctalia.getConfig("storage_subpath") or "storage/emulated/0"
-        local cmd = table.concat({
-            "id=$(kdeconnect-cli -a --id-name-only 2>/dev/null | head -1 | cut -d' ' -f1)",
-            "[ -z \"$id\" ] && exit 0",
-            "kdeconnect-cli --mount -d \"$id\"",
-            "mp=$(kdeconnect-cli --get-mount-point -d \"$id\" 2>/dev/null)",
-            "store=\"$mp/" .. sub .. "\"",
-            "for i in $(seq 1 30); do ls \"$store\" >/dev/null 2>&1 && break; sleep 0.5; done",
-            "for fm in nautilus dolphin thunar nemo pcmanfm caja; do "
-                .. "command -v \"$fm\" >/dev/null 2>&1 && exec setsid -f \"$fm\" \"$store\"; done",
-            "exec setsid -f xdg-open \"$store\"",
-        }, "; ")
-        noctalia.runAsync(cmd)
-    end
+    noctalia.togglePanel("mcs/phone:control")
 end
 
 poll()

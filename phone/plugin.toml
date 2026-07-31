@@ -1,11 +1,11 @@
 id = "mcs/phone"
 name = "Phone"
-version = "0.5.2"
+version = "0.6.0"
 author = "MCS"
-description = "Phone via KDE Connect: battery in the bar, click to ring or open files"
+description = "Phone via KDE Connect: battery in the bar, click for a control panel (ring, files, send)"
 license = "MIT"
 min_noctalia = "5.0.0"
-plugin_api = 3
+plugin_api = 9
 tags = ["phone", "kdeconnect", "battery", "files"]
 icon = "device-mobile"
 
@@ -13,23 +13,19 @@ icon = "device-mobile"
 id = "phone"
 entry = "widget.luau"
 
+[[panel]]
+id = "control"
+entry = "panel.luau"
+width = 260
+placement = "floating"
+open_near_click = true
+
 [[widget.setting]]
 key = "show_percent"
 type = "bool"
 label_key = "settings.show_percent.label"
 description_key = "settings.show_percent.description"
 default = true
-
-[[widget.setting]]
-key = "click_action"
-type = "select"
-label_key = "settings.click_action.label"
-description_key = "settings.click_action.description"
-default = "files"
-options = [
-  { value = "files", label_key = "settings.click_action.files" },
-  { value = "ring", label_key = "settings.click_action.ring" },
-]
 
 [[widget.setting]]
 key = "storage_subpath"
