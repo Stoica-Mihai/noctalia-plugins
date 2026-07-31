@@ -146,10 +146,16 @@ end
 
 -- Panel sends connect/disconnect/power commands here.
 noctalia.state.watch("btcmd", function(c)
-    noctalia.log("btcmd watch fired: " .. tostring(c and c.action))
     if not c or not c.action then
         return
     end
+    -- The widget runs once per monitor; only one runtime should execute each
+    -- command. Claim it by seq so the others skip (avoids br-connection-busy).
+    if noctalia.state.get("btcmd_handled") == c.seq then
+        return
+    end
+    noctalia.state.set("btcmd_handled", c.seq)
+
     local cmd
     if c.action == "power" then
         cmd = "bluetoothctl power " .. (c.value and "on" or "off")
@@ -159,9 +165,10 @@ noctalia.state.watch("btcmd", function(c)
         cmd = "bluetoothctl disconnect " .. c.mac
     end
     if cmd then
+        -- connect can take ~8s for a device that is off; 5s default would kill it.
         noctalia.runAsync(cmd, function()
             refresh()
-        end)
+        end, 15000)
     end
 end)
 

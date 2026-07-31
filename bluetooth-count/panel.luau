@@ -4,12 +4,15 @@
 -- devices are highlighted. Commands go back to the widget via state ("btcmd").
 
 local bt = nil
+local pending = nil -- { mac, action } shown until the next device-list update
+local render -- forward declaration (assigned below)
 
 -- Closure per row so the click carries that device's mac + action.
-local function cmd(action, mac, value)
+local function cmd(action, mac)
     return function()
-        noctalia.log("btpanel click: " .. tostring(action) .. " " .. tostring(mac))
-        noctalia.state.set("btcmd", { action = action, mac = mac, value = value, seq = os.clock() })
+        pending = { mac = mac, action = action }
+        noctalia.state.set("btcmd", { action = action, mac = mac, seq = os.clock() })
+        render() -- immediate "connecting…" feedback
     end
 end
 
@@ -18,7 +21,7 @@ function btTogglePower(v)
     noctalia.state.set("btcmd", { action = "power", value = (v == true or v == "true"), seq = os.clock() })
 end
 
-local function render()
+render = function()
     local powered = bt and bt.powered
     local kids = {
         ui.row({ gap = 8, align = "center" }, {
@@ -34,9 +37,14 @@ local function render()
         kids[#kids + 1] = ui.label({ text = "No known devices", color = "tertiary" })
     else
         for _, d in ipairs(bt.devices) do
-            local sub = d.connected and "connected" or "disconnected"
-            if d.battery then
-                sub = sub .. "  •  " .. d.battery .. "%"
+            local sub
+            if pending and pending.mac == d.mac then
+                sub = (pending.action == "connect") and "connecting…" or "disconnecting…"
+            else
+                sub = d.connected and "connected" or "disconnected"
+                if d.battery then
+                    sub = sub .. "  •  " .. d.battery .. "%"
+                end
             end
             kids[#kids + 1] = ui.row({
                 key = d.mac,
@@ -64,11 +72,13 @@ end
 
 noctalia.state.watch("bt", function(v)
     bt = v
+    pending = nil -- a fresh device list means the command resolved
     render()
 end)
 
 function onOpen()
     bt = noctalia.state.get("bt")
+    pending = nil
     render()
 end
 
