@@ -1,6 +1,6 @@
 id = "mcs/battery-monitor"
 name = "Battery Monitor"
-version = "0.4.3"
+version = "0.5.0"
 author = "MCS"
 description = "Peripheral battery monitor: upower devices + Keychron mouse over raw HID"
 license = "MIT"
@@ -12,6 +12,13 @@ icon = "battery-3"
 [[widget]]
 id = "battery"
 entry = "widget.luau"
+
+[[panel]]
+id = "devices"
+entry = "panel.luau"
+width = 280
+placement = "floating"
+open_near_click = true
 
 [[widget.setting]]
 key = "poll_seconds"

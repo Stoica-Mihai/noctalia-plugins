@@ -133,6 +133,8 @@ local function poll()
         lastDevices = parse(r.stdout or "")
         checkLow(lastDevices)
         render()
+        -- Publish for the device panel (separate runtime, same plugin state).
+        noctalia.state.set("devices", lastDevices)
         if not settled and (#lastDevices > 0 or os.time() >= warmDeadline) then
             settled = true
             noctalia.setUpdateInterval(realInterval())
@@ -162,6 +164,11 @@ function onConfigChanged()
         noctalia.setUpdateInterval(realInterval())
     end
     poll()
+end
+
+-- Left click opens the device panel (full list, no scrolling).
+function onClick()
+    noctalia.togglePanel("mcs/battery-monitor:devices")
 end
 
 -- Scroll over the widget to cycle which device is shown.

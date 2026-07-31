@@ -37,7 +37,7 @@ icon = "device-mobile"
 [[plugin]]
 id = "mcs/battery-monitor"
 name = "Battery Monitor"
-version = "0.4.3"
+version = "0.5.0"
 author = "MCS"
 description = "Peripheral battery monitor: upower devices + Keychron mouse over raw HID"
 license = "MIT"
