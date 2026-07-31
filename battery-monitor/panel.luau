@@ -37,7 +37,10 @@ local function render()
                 paddingH = 6,
                 paddingV = 4,
                 radius = 6,
-                fill = selected and "surface_variant" or nil,
+                -- Explicit transparent fill when unselected: the reconciler never
+                -- clears a flex fill on a nil prop, so a nil here would leave a
+                -- stale highlight. "surface/0" (alpha 0) forces it to clear.
+                fill = selected and "surface_variant" or "surface/0",
                 onClick = pick(d.id),
             }, {
                 ui.glyph({ name = batteryGlyph(d.percent, d.charging), size = 18 }),
