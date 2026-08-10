@@ -11,19 +11,8 @@ nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY dev wifi list 2>/dev/null
 ]==]
 local MONITOR = "nmcli monitor"
 
-local function glyphForSignal(signal)
-    signal = signal or 0
-    if signal >= 80 then
-        return "wifi"
-    elseif signal >= 60 then
-        return "wifi-3"
-    elseif signal >= 35 then
-        return "wifi-2"
-    elseif signal >= 15 then
-        return "wifi-1"
-    end
-    return "wifi-0"
-end
+local lib = require("./lib.luau")
+local glyphForSignal = lib.glyphForSignal
 
 local function parse(stdout)
     local enabled = stdout:match("^%s*(%S+)") == "enabled"

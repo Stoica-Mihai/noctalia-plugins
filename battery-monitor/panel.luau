@@ -6,12 +6,7 @@
 local devices = nil
 local chosenId = nil
 
-local function batteryGlyph(percent, charging)
-    if charging then
-        return "battery-charging"
-    end
-    return "battery-" .. math.clamp(math.floor(percent / 25 + 0.5), 0, 4)
-end
+local batteryGlyph = require("./lib.luau").batteryGlyph
 
 -- Closure per row so the click carries that row's device id back to the widget.
 local function pick(id)

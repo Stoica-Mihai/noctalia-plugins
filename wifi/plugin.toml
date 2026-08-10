@@ -1,11 +1,11 @@
 id = "mcs/wifi"
 name = "WiFi"
-version = "0.2.0"
+version = "0.3.0"
 author = "MCS"
 description = "WiFi indicator + click for a network manager panel (scan, connect, radio toggle)"
 license = "MIT"
 min_noctalia = "5.0.0"
-plugin_api = 9
+plugin_api = 22
 tags = ["wifi", "network", "indicator"]
 icon = "wifi"
 

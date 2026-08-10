@@ -6,13 +6,7 @@
 
 local STATE_FILE = noctalia.pluginDataDir() .. "/notified.json"
 
-local function batteryGlyph(percent, charging)
-    if charging then
-        return "battery-charging"
-    end
-    local level = math.floor(percent / 25 + 0.5)
-    return "battery-" .. math.clamp(level, 0, 4)
-end
+local batteryGlyph = require("./lib.luau").batteryGlyph
 
 -- One shell call gathers all upower batteries + the mouse HID reading.
 local function gatherCommand()

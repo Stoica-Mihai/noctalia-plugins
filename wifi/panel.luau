@@ -8,19 +8,7 @@ local pending = nil -- { ssid, action } shown until the next scan update
 local pwFor = nil -- ssid awaiting a password entry
 local render -- forward declaration
 
-local function glyphForSignal(signal)
-    signal = signal or 0
-    if signal >= 80 then
-        return "wifi"
-    elseif signal >= 60 then
-        return "wifi-3"
-    elseif signal >= 35 then
-        return "wifi-2"
-    elseif signal >= 15 then
-        return "wifi-1"
-    end
-    return "wifi-0"
-end
+local glyphForSignal = require("./lib.luau").glyphForSignal
 
 local function sendConnect(ssid, password)
     pending = { ssid = ssid, action = "connect" }
