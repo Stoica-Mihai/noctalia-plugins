@@ -1,6 +1,6 @@
 id = "mcs/wifi"
 name = "WiFi"
-version = "0.4.1"
+version = "0.4.2"
 author = "MCS"
 description = "WiFi indicator + click for a network manager panel (scan, connect, radio toggle)"
 license = "MIT"

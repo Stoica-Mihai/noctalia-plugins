@@ -6,6 +6,7 @@
 local wifi = nil
 local pending = nil -- { ssid, action } shown until the next scan update
 local pwFor = nil -- ssid awaiting a password entry
+local openMenu = nil -- ssid whose inline ⋮ menu is expanded
 local render -- forward declaration
 
 local glyphForSignal = require("./lib.luau").glyphForSignal
@@ -39,24 +40,20 @@ function wifiSubmitPw(v)
     end
 end
 
--- Per-network ⋮ menu (saved networks only): Forget. Needs the button's pointer
--- context. onActivate calls wifiMenuActivate(id, ssid).
-local function menuFor(n)
+-- Left-click ⋮ toggles an inline menu (openContextMenu is right-click-only, so
+-- the "menu" is rendered in the panel itself). Saved networks only.
+local function toggleMenu(ssid)
     return function()
-        panel.openContextMenu({
-            onActivate = "wifiMenuActivate",
-            context = n.ssid,
-            items = {
-                { kind = "header", label = n.ssid },
-                { kind = "item", id = "forget", label = "Forget network" },
-            },
-        })
+        openMenu = (openMenu == ssid) and nil or ssid
+        render()
     end
 end
 
-function wifiMenuActivate(id, ssid)
-    if id == "forget" then
+local function forgetNetwork(ssid)
+    return function()
+        openMenu = nil
         noctalia.state.set("wificmd", { action = "forget", ssid = ssid, seq = os.clock() })
+        render()
     end
 end
 
@@ -102,13 +99,11 @@ render = function()
                 rowKids[#rowKids + 1] = ui.glyph({ name = "lock", size = 12, color = "tertiary" })
             end
             if n.saved then
-                -- Right-click: only onRightClick carries the pointer context that
-                -- openContextMenu requires (onClick does not).
                 rowKids[#rowKids + 1] = ui.button({
                     glyph = "dots-vertical",
                     variant = "ghost",
                     controlSize = "small",
-                    onRightClick = menuFor(n),
+                    onClick = toggleMenu(n.ssid),
                 })
             end
             kids[#kids + 1] = ui.row({
@@ -132,6 +127,18 @@ render = function()
                     onSubmit = "wifiSubmitPw",
                 })
             end
+            if openMenu == n.ssid then
+                kids[#kids + 1] = ui.row({ key = n.ssid .. "-menu", gap = 6, paddingH = 6, paddingV = 2 }, {
+                    ui.button({
+                        text = "Forget network",
+                        glyph = "trash",
+                        variant = "ghost",
+                        flexGrow = 1,
+                        contentAlign = "start",
+                        onClick = forgetNetwork(n.ssid),
+                    }),
+                })
+            end
         end
     end
 
@@ -148,6 +155,7 @@ function onOpen()
     wifi = noctalia.state.get("wifi")
     pending = nil
     pwFor = nil
+    openMenu = nil
     render()
 end
 

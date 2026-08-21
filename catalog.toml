@@ -1,7 +1,7 @@
 [[plugin]]
 id = "mcs/bluetooth-count"
 name = "Bluetooth Count"
-version = "0.5.1"
+version = "0.5.2"
 author = "MCS"
 description = "Bluetooth connected-device count + click for a connect/disconnect manager panel"
 license = "MIT"
@@ -13,7 +13,7 @@ icon = "bluetooth-connected"
 [[plugin]]
 id = "mcs/wifi"
 name = "WiFi"
-version = "0.4.1"
+version = "0.4.2"
 author = "MCS"
 description = "WiFi indicator + click for a network manager panel (scan, connect, radio toggle)"
 license = "MIT"

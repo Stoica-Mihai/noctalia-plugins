@@ -5,12 +5,14 @@
 
 local bt = nil
 local pending = nil -- { mac, action } shown until the next device-list update
+local openMenu = nil -- mac whose inline ⋮ menu is expanded
 local render -- forward declaration (assigned below)
 
 -- Closure per row so the click carries that device's mac + action.
 local function cmd(action, mac)
     return function()
         pending = { mac = mac, action = action }
+        openMenu = nil
         noctalia.state.set("btcmd", { action = action, mac = mac, seq = os.clock() })
         render() -- immediate "connecting…" feedback
     end
@@ -21,24 +23,20 @@ function btTogglePower(v)
     noctalia.state.set("btcmd", { action = "power", value = (v == true or v == "true"), seq = os.clock() })
 end
 
--- Per-device ⋮ menu: opens a native context menu (needs the button's pointer
--- context). onActivate calls btMenuActivate(id, mac).
-local function menuFor(d)
+-- Left-click ⋮ toggles an inline menu row (openContextMenu is right-click-only,
+-- so the "menu" is rendered in the panel itself).
+local function toggleMenu(mac)
     return function()
-        panel.openContextMenu({
-            onActivate = "btMenuActivate",
-            context = d.mac,
-            items = {
-                { kind = "header", label = d.name },
-                { kind = "item", id = "remove", label = "Remove device" },
-            },
-        })
+        openMenu = (openMenu == mac) and nil or mac
+        render()
     end
 end
 
-function btMenuActivate(id, mac)
-    if id == "remove" then
+local function removeDevice(mac)
+    return function()
+        openMenu = nil
         noctalia.state.set("btcmd", { action = "remove", mac = mac, seq = os.clock() })
+        render()
     end
 end
 
@@ -84,10 +82,20 @@ render = function()
                     ui.label({ text = d.name, maxLines = 1 }),
                     ui.label({ text = sub, fontSize = 11, color = "tertiary" }),
                 }),
-                -- Right-click: only onRightClick carries the pointer context that
-                -- openContextMenu requires (onClick does not).
-                ui.button({ glyph = "dots-vertical", variant = "ghost", controlSize = "small", onRightClick = menuFor(d) }),
+                ui.button({ glyph = "dots-vertical", variant = "ghost", controlSize = "small", onClick = toggleMenu(d.mac) }),
             })
+            if openMenu == d.mac then
+                kids[#kids + 1] = ui.row({ key = d.mac .. "-menu", gap = 6, paddingH = 6, paddingV = 2 }, {
+                    ui.button({
+                        text = "Remove device",
+                        glyph = "trash",
+                        variant = "ghost",
+                        flexGrow = 1,
+                        contentAlign = "start",
+                        onClick = removeDevice(d.mac),
+                    }),
+                })
+            end
         end
     end
 
@@ -103,6 +111,7 @@ end)
 function onOpen()
     bt = noctalia.state.get("bt")
     pending = nil
+    openMenu = nil
     render()
 end
 
