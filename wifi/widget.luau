@@ -136,12 +136,8 @@ local function refresh()
     end)
 end
 
--- Shell-quote so a crafted SSID/password can't inject into the command.
-local function shq(s)
-    return "'" .. tostring(s):gsub("'", [['\'']]) .. "'"
-end
-
--- Panel sends connect/disconnect/radio commands here.
+-- Panel sends connect/disconnect/radio/forget commands here. Commands run as
+-- argv tables (no shell), so a crafted SSID/password can't inject.
 noctalia.state.watch("wificmd", function(c)
     if not c or not c.action then
         return
@@ -152,19 +148,22 @@ noctalia.state.watch("wificmd", function(c)
     end
     noctalia.state.set("wificmd_handled", c.seq)
 
-    local cmd
+    local argv
     if c.action == "radio" then
-        cmd = "nmcli radio wifi " .. (c.value and "on" or "off")
+        argv = { "nmcli", "radio", "wifi", c.value and "on" or "off" }
     elseif c.action == "disconnect" and c.ssid then
-        cmd = "nmcli con down id " .. shq(c.ssid)
+        argv = { "nmcli", "con", "down", "id", c.ssid }
+    elseif c.action == "forget" and c.ssid then
+        argv = { "nmcli", "con", "delete", "id", c.ssid }
     elseif c.action == "connect" and c.ssid then
-        cmd = "nmcli dev wifi connect " .. shq(c.ssid)
+        argv = { "nmcli", "dev", "wifi", "connect", c.ssid }
         if c.password and c.password ~= "" then
-            cmd = cmd .. " password " .. shq(c.password)
+            table.insert(argv, "password")
+            table.insert(argv, c.password)
         end
     end
-    if cmd then
-        noctalia.runAsync(cmd, function()
+    if argv then
+        noctalia.runAsync(argv, function()
             refresh()
         end, 20000)
     end

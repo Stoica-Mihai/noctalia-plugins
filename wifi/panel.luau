@@ -39,6 +39,27 @@ function wifiSubmitPw(v)
     end
 end
 
+-- Per-network ⋮ menu (saved networks only): Forget. Needs the button's pointer
+-- context. onActivate calls wifiMenuActivate(id, ssid).
+local function menuFor(n)
+    return function()
+        panel.openContextMenu({
+            onActivate = "wifiMenuActivate",
+            context = n.ssid,
+            items = {
+                { kind = "header", label = n.ssid },
+                { kind = "item", id = "forget", label = "Forget network" },
+            },
+        })
+    end
+end
+
+function wifiMenuActivate(id, ssid)
+    if id == "forget" then
+        noctalia.state.set("wificmd", { action = "forget", ssid = ssid, seq = os.clock() })
+    end
+end
+
 function wifiToggleRadio(v)
     noctalia.state.set("wificmd", { action = "radio", value = (v == true or v == "true"), seq = os.clock() })
 end
@@ -79,6 +100,10 @@ render = function()
             }
             if n.secured then
                 rowKids[#rowKids + 1] = ui.glyph({ name = "lock", size = 12, color = "tertiary" })
+            end
+            if n.saved then
+                rowKids[#rowKids + 1] =
+                    ui.button({ glyph = "dots-vertical", variant = "ghost", controlSize = "small", onClick = menuFor(n) })
             end
             kids[#kids + 1] = ui.row({
                 key = n.ssid,

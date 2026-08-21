@@ -156,17 +156,20 @@ noctalia.state.watch("btcmd", function(c)
     end
     noctalia.state.set("btcmd_handled", c.seq)
 
-    local cmd
+    -- argv tables (no shell): a crafted device name can't inject.
+    local argv
     if c.action == "power" then
-        cmd = "bluetoothctl power " .. (c.value and "on" or "off")
+        argv = { "bluetoothctl", "power", c.value and "on" or "off" }
     elseif c.action == "connect" and c.mac then
-        cmd = "bluetoothctl connect " .. c.mac
+        argv = { "bluetoothctl", "connect", c.mac }
     elseif c.action == "disconnect" and c.mac then
-        cmd = "bluetoothctl disconnect " .. c.mac
+        argv = { "bluetoothctl", "disconnect", c.mac }
+    elseif c.action == "remove" and c.mac then
+        argv = { "bluetoothctl", "remove", c.mac }
     end
-    if cmd then
+    if argv then
         -- connect can take ~8s for a device that is off; 5s default would kill it.
-        noctalia.runAsync(cmd, function()
+        noctalia.runAsync(argv, function()
             refresh()
         end, 15000)
     end

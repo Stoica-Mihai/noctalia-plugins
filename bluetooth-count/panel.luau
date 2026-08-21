@@ -21,6 +21,27 @@ function btTogglePower(v)
     noctalia.state.set("btcmd", { action = "power", value = (v == true or v == "true"), seq = os.clock() })
 end
 
+-- Per-device ⋮ menu: opens a native context menu (needs the button's pointer
+-- context). onActivate calls btMenuActivate(id, mac).
+local function menuFor(d)
+    return function()
+        panel.openContextMenu({
+            onActivate = "btMenuActivate",
+            context = d.mac,
+            items = {
+                { kind = "header", label = d.name },
+                { kind = "item", id = "remove", label = "Remove device" },
+            },
+        })
+    end
+end
+
+function btMenuActivate(id, mac)
+    if id == "remove" then
+        noctalia.state.set("btcmd", { action = "remove", mac = mac, seq = os.clock() })
+    end
+end
+
 render = function()
     local powered = bt and bt.powered
     local kids = {
@@ -63,6 +84,7 @@ render = function()
                     ui.label({ text = d.name, maxLines = 1 }),
                     ui.label({ text = sub, fontSize = 11, color = "tertiary" }),
                 }),
+                ui.button({ glyph = "dots-vertical", variant = "ghost", controlSize = "small", onClick = menuFor(d) }),
             })
         end
     end
