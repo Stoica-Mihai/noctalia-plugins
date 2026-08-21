@@ -102,8 +102,14 @@ render = function()
                 rowKids[#rowKids + 1] = ui.glyph({ name = "lock", size = 12, color = "tertiary" })
             end
             if n.saved then
-                rowKids[#rowKids + 1] =
-                    ui.button({ glyph = "dots-vertical", variant = "ghost", controlSize = "small", onClick = menuFor(n) })
+                -- Right-click: only onRightClick carries the pointer context that
+                -- openContextMenu requires (onClick does not).
+                rowKids[#rowKids + 1] = ui.button({
+                    glyph = "dots-vertical",
+                    variant = "ghost",
+                    controlSize = "small",
+                    onRightClick = menuFor(n),
+                })
             end
             kids[#kids + 1] = ui.row({
                 key = n.ssid,

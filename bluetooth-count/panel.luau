@@ -84,7 +84,9 @@ render = function()
                     ui.label({ text = d.name, maxLines = 1 }),
                     ui.label({ text = sub, fontSize = 11, color = "tertiary" }),
                 }),
-                ui.button({ glyph = "dots-vertical", variant = "ghost", controlSize = "small", onClick = menuFor(d) }),
+                -- Right-click: only onRightClick carries the pointer context that
+                -- openContextMenu requires (onClick does not).
+                ui.button({ glyph = "dots-vertical", variant = "ghost", controlSize = "small", onRightClick = menuFor(d) }),
             })
         end
     end
