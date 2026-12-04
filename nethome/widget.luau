@@ -61,6 +61,9 @@ from msmart.device import AirConditioner as AC
 async def main():
     d = AC(ip=sys.argv[1], port=6444, device_id=int(sys.argv[2]))
     await d.refresh()
+    # refresh() swallows connect failures and leaves default fields (target 17)
+    if not d.online:
+        sys.exit(1)
     print(json.dumps({'name': sys.argv[3], 'running': bool(d.power_state),
                       'indoor': d.indoor_temperature, 'target': d.target_temperature,
                       'mode': int(d.operational_mode)}))
@@ -99,7 +102,7 @@ async def main():
     # and garbage target. Never apply over an invalid refresh.
     for _ in range(3):
         await d.refresh()
-        if d.target_temperature and 16 <= d.target_temperature <= 32:
+        if d.online and d.target_temperature and 16 <= d.target_temperature <= 32:
             break
         await asyncio.sleep(1)
     else:
@@ -152,7 +155,7 @@ local polling = false
 local MIN_POLL_GAP = 8
 local lastPollDone = 0
 local absentStreak = 0
-local REDISCOVER_AFTER = 10
+local REDISCOVER_AFTER = FAIL_LIMIT
 
 local function shq(s)
     return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
