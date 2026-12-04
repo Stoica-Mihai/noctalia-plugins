@@ -13,113 +13,17 @@
 -- Hence: hard floor between sessions, busy-vs-absent TCP probe, last-good
 -- state kept through flaky polls, command retries with confirmation.
 
--- Broadcast-discovers the first AC on the LAN and caches ip/id/ssid.
--- Prints {"ok":true} when the cache is ready, {"error":...} otherwise.
-local DISCOVER = [[
-CACHE_DIR="$HOME/.cache/noctalia-nethome"
-CACHE="$CACHE_DIR/device.env"
+local function shq(s)
+    return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
 
-command -v msmart-ng >/dev/null 2>&1 || { echo '{"error":"nocli"}'; exit 0; }
-[ -s "$CACHE" ] && grep -q '^ID=' "$CACHE" && { echo '{"ok":true}'; exit 0; }
-
-umask 077; mkdir -p "$CACHE_DIR"
-py="$(dirname "$(readlink -f "$(command -v msmart-ng)")")/python"
-out=$("$py" -c "
-import asyncio
-from msmart.discover import Discover
-from msmart.device import AirConditioner
-
-async def main():
-    for d in await Discover.discover(discovery_packets=2):
-        if isinstance(d, AirConditioner):
-            print(d.ip, d.id, d.name or 'AC')
-            return
-
-asyncio.run(main())
-" 2>"$CACHE_DIR/discover.log")
-set -- $out
-if [ -z "$1" ] || [ -z "$2" ]; then echo '{"error":"discover"}'; exit 0; fi
-ip=$1; id=$2; shift 2; name=$*
-printf 'IP=%q\nID=%q\nNAME=%q\n' "$ip" "$id" "${name:-AC}" > "$CACHE"
-echo '{"ok":true}'
-]]
-
--- LAN status from the cached device. Prints one JSON line.
--- LAN status via msmart refresh (~1.3s). Prints one JSON line; on protocol
--- failure a TCP probe splits device-busy (present) from truly gone.
-local STATUS = [[
-CACHE="$HOME/.cache/noctalia-nethome/device.env"
-[ -s "$CACHE" ] || { echo '{"error":"absent"}'; exit 0; }
-. "$CACHE"
-[ -z "$ID" ] && { echo '{"error":"absent"}'; exit 0; }
-
-py="$(dirname "$(readlink -f "$(command -v msmart-ng)")")/python"
-out=$("$py" -c "
-import asyncio, json, sys
-from msmart.device import AirConditioner as AC
-
-async def main():
-    d = AC(ip=sys.argv[1], port=6444, device_id=int(sys.argv[2]))
-    await d.refresh()
-    # refresh() swallows connect failures and leaves default fields (target 17)
-    if not d.online:
-        sys.exit(1)
-    print(json.dumps({'name': sys.argv[3], 'running': bool(d.power_state),
-                      'indoor': d.indoor_temperature, 'target': d.target_temperature,
-                      'mode': int(d.operational_mode)}))
-
-asyncio.run(main())
-" "$IP" "$ID" "${NAME:-AC}" 2>/dev/null)
-if [ -z "$out" ]; then
-  if timeout 1 bash -c "exec 3<>/dev/tcp/$IP/6444" 2>/dev/null; then
-    echo '{"error":"busy"}'
-  else
-    echo '{"error":"absent"}'
-  fi
-  exit 0
-fi
-echo "$out"
-]]
-
--- Applies NH_SET ("running=1", "mode=2", "target_temperature=21"). The
--- capabilities handshake before apply is mandatory — without it the device
--- accepts the frame and ignores it.
-local SET = [[
-CACHE="$HOME/.cache/noctalia-nethome/device.env"
-[ -s "$CACHE" ] || exit 0
-. "$CACHE"
-[ -z "$ID" ] && exit 0
-py="$(dirname "$(readlink -f "$(command -v msmart-ng)")")/python"
-"$py" -c "
-import asyncio, sys
-from msmart.device import AirConditioner as AC
-
-async def main():
-    d = AC(ip=sys.argv[1], port=6444, device_id=int(sys.argv[2]))
-    await d.get_capabilities()
-    # apply() sends the FULL state back, and this device sometimes answers
-    # refresh with a zeroed frame — applying on top of that pushes power=off
-    # and garbage target. Never apply over an invalid refresh.
-    for _ in range(3):
-        await d.refresh()
-        if d.online and d.target_temperature and 16 <= d.target_temperature <= 32:
-            break
-        await asyncio.sleep(1)
-    else:
-        sys.exit(1)
-    for kv in sys.argv[3].split(','):
-        k, v = kv.split('=')
-        if k == 'running':
-            d.power_state = v == '1'
-        elif k == 'target_temperature':
-            d.target_temperature = float(v)
-        elif k == 'mode':
-            d.operational_mode = AC.OperationalMode(int(v))
-    await d.apply()
-
-asyncio.run(main())
-" "$IP" "$ID" "$NH_SET" >/dev/null 2>&1
-]]
+-- Shell command running nethome.py (status | set k=v,...) under msmart-ng's
+-- interpreter; prints {"error":"nocli"} when msmart-ng is missing.
+local function helper(args)
+    return [[command -v msmart-ng >/dev/null 2>&1 || { echo '{"error":"nocli"}'; exit 0; }; ]]
+        .. [["$(dirname "$(readlink -f "$(command -v msmart-ng)")")/python" -I ]]
+        .. shq(noctalia.pluginDir() .. "/nethome.py") .. " " .. args .. " 2>/dev/null"
+end
 
 local MODES = { [1] = "auto", [2] = "cool", [3] = "dry", [4] = "heat", [5] = "fan" }
 
@@ -150,21 +54,17 @@ local settled = false
 local warmDeadline = os.time() + 90
 local polling = false
 -- The wifi module wedges under session pressure (needed a mains power-cycle
--- once): keep a hard floor between protocol sessions and re-discover only
--- after a long absent streak (e.g. the device came back on a new IP).
+-- once): keep a hard floor between protocol sessions; re-discover once the
+-- device has been absent long enough to hide (e.g. it got a new DHCP lease).
 local MIN_POLL_GAP = 8
 local lastPollDone = 0
 local absentStreak = 0
 local REDISCOVER_AFTER = FAIL_LIMIT
 
-local function shq(s)
-    return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
-end
-
--- Zeroed flaky-device frames carry target=0; real Midea targets are 16-32.
+-- nethome.py only emits frames parsed from a device state reply.
 local function validFrame(d)
     return d ~= nil and d.error == nil and type(d.running) == "boolean"
-        and type(d.target) == "number" and d.target >= 16 and d.target <= 32
+        and type(d.target) == "number"
 end
 
 local function matches(d, m)
@@ -343,20 +243,11 @@ end
 local function poll()
     if polling or os.time() - lastPollDone < MIN_POLL_GAP then return end
     polling = true
-    noctalia.runAsync(DISCOVER, function(r)
-        local d = decode(r.stdout)
-        if not d or d.error then
-            polling = false
-            lastPollDone = os.time()
-            settle(onResult(d))
-            return
-        end
-        noctalia.runAsync(STATUS, function(r2)
-            polling = false
-            lastPollDone = os.time()
-            settle(onResult(decode(r2.stdout)))
-        end, 15000)
-    end, 20000)
+    noctalia.runAsync(helper("status"), function(r)
+        polling = false
+        lastPollDone = os.time()
+        settle(onResult(decode(r.stdout)))
+    end, 30000)
 end
 
 -- Sends (or re-sends) the pending command, then polls for confirmation.
@@ -364,7 +255,7 @@ fireSet = function()
     if not pending or pending.attempts >= MAX_ATTEMPTS then return end
     pending.attempts = pending.attempts + 1
     pending.inFlight = true
-    noctalia.runAsync("NH_SET=" .. shq(pending.kv) .. " " .. SET, function()
+    noctalia.runAsync(helper("set " .. shq(pending.kv)), function()
         if pending then pending.inFlight = false end
         poll()
     end, 60000)
