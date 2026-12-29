@@ -7,7 +7,6 @@ local MODE_ID = { auto = 1, cool = 2, dry = 3, heat = 4, fan = 5 }
 
 local ERRORS = {
     nocli = "msmart-ng not installed",
-    discover = "No AC found on the LAN",
 }
 
 local status = nil

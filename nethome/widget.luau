@@ -29,7 +29,6 @@ local MODES = { [1] = "auto", [2] = "cool", [3] = "dry", [4] = "heat", [5] = "fa
 
 local ERRORS = {
     nocli = "msmart-ng not found — uv tool install msmart-ng",
-    discover = "No AC found on the LAN",
 }
 
 -- Last good frame + consecutive bad polls; hide only past FAIL_LIMIT.
@@ -37,7 +36,6 @@ local FAIL_LIMIT = 3
 local lastGood = nil
 local fails = 0
 local configErr = nil
-local discoverNotified = false
 
 -- In-flight command awaiting confirmation by a status frame matching the
 -- commanded field. The device flakily drops set commands (all protocol
@@ -163,7 +161,6 @@ local function onResult(d)
         fails = 0
         absentStreak = 0
         configErr = nil
-        discoverNotified = false
         if pending then
             if matches(d, pending.match) then
                 pending = nil
@@ -195,16 +192,12 @@ local function onResult(d)
         end
         return false
     end
-    if err == "nocli" or err == "discover" then
+    if err == "nocli" then
         lastGood = nil
         fails = 0
         configErr = err
         pending = nil
         applyInterval()
-        if err == "discover" and not discoverNotified then
-            noctalia.notifyError("NetHome AC", ERRORS.discover)
-            discoverNotified = true
-        end
         renderConfigError(err)
         publish()
         return false
